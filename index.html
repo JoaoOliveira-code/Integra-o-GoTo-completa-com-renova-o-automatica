@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contatos — Click to Call (GoTo)</title>
+    <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+
+<body>
+    <header class="app-header">
+        <h1>Contatos</h1>
+        <div class="header-actions">
+            <button id="themeToggle" class="btn secondary" aria-pressed="false" title="Alternar tema">🌗 Tema</button>
+            <!-- Login OAuth -->
+            <button class="btn primary" type="button" onclick="gotoApi.connectGoTo()">Conectar GoTo</button>
+            <button id="openLinhasPanel" class="btn secondary">Minhas Linhas</button>
+            <button id="btnIniciarFila" class="btn primary" style="background: #6200ee;">🚀 Iniciar Discagem em
+                Massa</button>
+        </div>
+
+        <div id="status-agente-container"
+            style="display: flex; align-items: center; background: #1e1e2e; padding: 10px 15px; border-radius: 50px; border: 1px solid #333; margin: 10px 0; width: fit-content;">
+            <div id="status-led"
+                style="width: 12px; height: 12px; border-radius: 50%; background: #ff4d4d; margin-right: 10px; transition: 0.3s; box-shadow: 0 0 5px #ff4d4d;">
+            </div>
+            <span id="status-texto" style="color: #eee; font-family: sans-serif; font-size: 13px;">GoTo
+                Desconectado</span>
+        </div>
+
+        <button id="btnUltimoResumo" style="display:none;">
+            ✨ Ver Histórico de Resumos
+        </button>
+    </header>
+    <main class="container">
+        <!-- Formulário -->
+        <section class="card" aria-labelledby="form-title">
+            <h2 id="form-title">Cadastrar contato</h2>
+            <form id="contactForm" novalidate>
+                <input type="hidden" id="contactId" />
+                <div class="grid">
+                    <div class="field">
+                        <label for="name">Nome <span aria-hidden="true">*</span></label>
+                        <input id="name" name="name" type="text" placeholder="Ex.: Maria Silva" required maxlength="120"
+                            autocomplete="name" />
+                        <small class="hint">Obrigatório</small>
+                        <div class="error" id="err-name" role="alert"></div>
+                    </div>
+
+                    <div class="field">
+                        <label for="cnpj">CNPJ <span aria-hidden="true">*</span></label>
+                        <input id="cnpj" name="cnpj" type="text" inputmode="numeric"
+                            placeholder="Ex.: 12.345.678/0001-90" required maxlength="18" />
+                        <small class="hint">Formato: 00.000.000/0001-00</small>
+                        <div class="error" id="err-cnpj" role="alert"></div>
+                    </div>
+
+                    <div class="field-group">
+                        <div class="field">
+                            <label for="phone">Telefone Principal <span aria-hidden="true">*</span></label>
+                            <input id="phone" name="phone" type="tel" placeholder="+55 11 99999-9999" required
+                                maxlength="20" autocomplete="tel" />
+                            <small class="hint">Padrão E.164 (ex.: +5511999999999)</small>
+                            <div class="error" id="err-phone" role="alert"></div>
+                        </div>
+
+                        <div class="field">
+                            <label for="phone2">Telefone Secundário</label>
+                            <input id="phone2" name="phone2" type="tel" placeholder="+55 11 88888-8888" maxlength="20"
+                                autocomplete="tel" />
+                            <small class="hint">Opcional - Mesma formatação</small>
+                            <div class="error" id="err-phone2" role="alert"></div>
+                        </div>
+
+                    </div>
+
+                    <div class="field">
+                        <label for="email">E-mail <span aria-hidden="true">*</span></label>
+                        <input id="email" name="email" type="email" placeholder="exemplo@empresa.com.br" required
+                            maxlength="160" autocomplete="email" />
+                        <small class="hint">Usado para referência/duplicidade</small>
+                        <div class="error" id="err-email" role="alert"></div>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn primary" id="saveBtn">Salvar</button>
+                    <button type="reset" class="btn">Limpar</button>
+                </div>
+            </form>
+        </section>
+        <!-- Lista de Contatos -->
+        <section class="card" aria-labelledby="list-title">
+            <div class="list-header">
+                <h2 id="list-title">Meus contatos</h2>
+                <div class="list-actions">
+                    <input id="search" type="search" placeholder="Buscar por nome, e-mail, telefone..."
+                        aria-label="Buscar contatos" />
+                </div>
+            </div>
+            <div class="table-wrapper" role="region" aria-label="Tabela de contatos">
+                <table class="table" id="contactsTable">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nome</th>
+                            <th scope="col">CNPJ</th>
+                            <th scope="col">Telefone</th>
+                            <th scope="col">E-mail</th>
+                            <th scope="col" class="col-actions">Ações</th>
+                            <button id="btnUltimoResumo" class="btn secondary"
+                                style="display: none; margin-bottom: 15px;"> ✨ Ver Resumo da Última Chamada </button>
+                        </tr>
+                    </thead>
+                    <tbody id="contactsTbody"></tbody>
+                </table>
+                <div id="emptyState" class="empty" hidden>
+                    Nenhum contato cadastrado ainda. Cadastre o primeiro acima.
+                </div>
+            </div>
+        </section>
+        <!-- Painel Minhas Linhas -->
+        <section class="panel" id="linhasPanel" style="display:none">
+            <h2>Minhas Linhas</h2>
+            <div class="panel-content">
+                <button id="btnCarregarLinhas" class="btn primary">Carregar minhas linhas</button>
+                <div id="linhasStatus" style="margin-top:10px; font-size:14px; opacity:.8;"></div>
+                <ul id="listaLinhas" style="list-style:none; padding:0; margin-top:15px;"></ul>
+            </div>
+        </section>
+    </main>
+    <!-- Toasts -->
+    <div id="toaster" class="toaster" aria-live="polite" aria-atomic="true"></div>
+    <!-- Dialog -->
+    <dialog id="confirmDialog">
+        <form method="dialog" class="dialog">
+            <p id="confirmMessage">Tem certeza que deseja excluir?</p>
+            <div class="dialog-actions">
+                <button value="cancel" class="btn">Cancelar</button>
+                <button value="confirm" class="btn danger">Excluir</button>
+            </div>
+        </form>
+    </dialog>
+    <footer class="app-footer">
+        <small>Frontend protótipo — GoTo Click-to-Call</small>
+    </footer>
+
+    <div id="modalResumosIA"
+        style="display: none; position: fixed; z-index: 9999; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.75); align-items: center; justify-content: center; font-family: sans-serif;">
+
+        <div
+            style="background-color: #1e1e2e; width: 90%; max-width: 650px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border: 1px solid #4CAF50; display: flex; flex-direction: column; max-height: 85vh;">
+
+            <div
+                style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 1px solid #333; background-color: #252538; border-radius: 12px 12px 0 0;">
+                <h3 id="tituloModalResumo" style="margin: 0; color: #fff; font-size: 18px;">✨ Histórico de Resumos</h3>
+                <button onclick="document.getElementById('modalResumosIA').style.display='none'"
+                    style="background: #ff4d4d; color: white; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: bold; transition: 0.2s;">
+                    Fechar ✖
+                </button>
+            </div>
+
+            <div id="conteudoListaResumos" style="padding: 20px; overflow-y: auto; flex-grow: 1;">
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="assets/js/storage.js"></script>
+    <script src="assets/js/validation.js"></script>
+    <script src="assets/js/gotoApi.js"></script>
+    <script src="assets/js/app.js"></script>
+
+    <script type="text/javascript">
+        (function (e) { var t = "https://contact.goto.com/web-chat/widget.min.js"; window["CC_WEB_CHAT_APP_KEY"] = e; var n = function e() { var n; var a = document.createElement("script"); a.type = "text/javascript"; a.async = true; a.src = t; var r = document.getElementsByTagName("script")[0]; (n = r.parentNode) === null || n === void 0 ? void 0 : n.insertBefore(a, r) }; if (document.readyState === "complete") { n() } else { window.addEventListener("load", n, false) } })("ac1cea06-97eb-4575-86a3-acf23042f671");
+    </script>
+
+</body>
+
+</html>

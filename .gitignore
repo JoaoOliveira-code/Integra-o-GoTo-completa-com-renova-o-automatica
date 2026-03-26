@@ -1,0 +1,10 @@
+# Segredos e Configurações
+.env
+tokens_backup.json
+historico_backup.json
+
+# Dependências (não precisa subir, o npm instala depois)
+node_modules/
+
+# Logs e arquivos temporários
+npm-debug.log
