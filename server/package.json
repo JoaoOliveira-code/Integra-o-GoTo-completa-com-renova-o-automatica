@@ -13,6 +13,7 @@
     "fs": "^0.0.1-security",
     "helmet": "^7.1.0",
     "morgan": "^1.10.0",
-    "node-fetch": "^3.3.2"
+    "node-fetch": "^3.3.2",
+    "nodemon": "^3.1.14"
   }
 }

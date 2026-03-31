@@ -36,10 +36,15 @@ const emailsDosAgentes = {
   "1012": "maria.lourdes@usecorp.co",
   "1004": "kelly.lima@usecorp.co"
 };
+const style = document.createElement('style');
+style.innerHTML = `@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`;
+document.head.appendChild(style);
+
 
 let deletingId = null;
 let filaDiscagem = [];
 let discandoAtualmente = false;
+
 
 function showToast(message, type = "info", timeout = 2800) {
   const div = document.createElement("div");
@@ -160,127 +165,186 @@ async function handleZapCopy(number) {
 
 // Função para processar a fila
 async function processarProximaChamada() {
+  // 1. Criamos (ou pegamos) um painel fixo que NÃO é um <dialog>
+  let painelFila = document.getElementById("painel-fila-fixo");
+
+  if (!painelFila) {
+    painelFila = document.createElement("div");
+    painelFila.id = "painel-fila-fixo";
+    // Estilo para ficar por cima de TUDO e não sumir com o foco
+    painelFila.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); z-index:10000; background:#1e1e1e; padding:25px; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,0.8); border:2px solid #6200ee; min-width:350px; text-align:center; color:white; font-family:sans-serif;";
+    document.body.appendChild(painelFila);
+  }
+
+  // Se a fila acabou
   if (filaDiscagem.length === 0) {
     discandoAtualmente = false;
-    const btnMain = document.getElementById("btnIniciarFila");
-    if (btnMain) btnMain.innerText = "🚀 Iniciar Discagem em Massa";
-    showToast("Campanha finalizada!", "success");
+    painelFila.style.display = "none";
+    document.activeElement.blur();
     return;
   }
+
   const contato = filaDiscagem.shift();
+
   try {
-    // Chamamos a sua função original para disparar a ligação
-    await window.gotoApi.startCall({ ...contato, phone: contato.phone });
-    showToast(`Ligando para ${contato.name}...`, "info");
-    confirmMessage.innerHTML = `
-            <div style="text-align:center; padding:20px; min-width:300px;">
-                <h3 style="margin-bottom:15px; color:var(--text-primary);">📞 Em ligação: ${contato.name}</h3>
-                <p style="margin-bottom:20px; font-size:0.9em;">Fale com o cliente. Quando terminar, clique no botão abaixo para chamar o próximo.</p>
-                <button id="btnProximoFila" class="btn primary" style="width:100%; padding:15px; font-weight:bold; background:#4caf50; border:none; cursor:pointer; border-radius:8px;">
-                    ✅ FINALIZAR E CHAMAR PRÓXIMO
-                </button>
-            </div>
-        `;
-    const btnAcoesOriginal = confirmDialog.querySelectorAll('button');
-    btnAcoesOriginal.forEach(b => {
-      if (b.id !== "btnProximoFila") b.style.display = 'none';
+    // 2. Mostra que está discando
+    painelFila.style.display = "block";
+    painelFila.innerHTML = `
+        <h3 style="margin:0; color:#888;">Discando para...</h3>
+        <h2 style="margin:10px 0; color:#fff;">${contato.name}</h2>
+        <div class="spinner" style="margin:15px auto; width:30px; height:30px; border:3px solid #333; border-top:3px solid #6200ee; border-radius:50%; animation: spin 1s linear infinite;"></div>
+    `;
+
+    // 3. Dispara a ligação
+    const res = await window.gotoApi.startCall({
+      ...contato,
+      lineId: contato.lineIdParaUso
     });
 
-    confirmDialog.showModal();
+    if (!res.ok) throw new Error(res.error || "Erro na API");
 
-    document.getElementById("btnProximoFila").onclick = () => {
-      confirmDialog.close();
-      showToast("Aguardando 3s para o próximo...", "info");
-      setTimeout(processarProximaChamada, 3000);
+    // 4. LIGAÇÃO ATIVA: Coloca o botão verde que NÃO SOME
+    painelFila.innerHTML = `
+        <h3 style="margin:0; color:#4CAF50;">✅ Ligação Iniciada</h3>
+        <h2 style="margin:10px 0;">${contato.name}</h2>
+        <p style="color:#bbb; font-size:0.9rem; margin-bottom:20px;">Fale com o cliente. Ao terminar, clique abaixo:</p>
+        <button id="btnProximoFila" style="width:100%; padding:18px; background:#4CAF50; color:white; border:none; border-radius:8px; font-weight:bold; cursor:pointer; font-size:1rem; box-shadow:0 4px 10px rgba(0,0,0,0.3);">
+            FINALIZAR E CHAMAR PRÓXIMO
+        </button>
+    `;
+
+    // Gatilho do clique
+    document.getElementById("btnProximoFila").onclick = (e) => {
+      if (e) e.preventDefault();
+      painelFila.innerHTML = `<h3>Preparando próximo...</h3>`;
+      setTimeout(processarProximaChamada, 2500);
     };
+
   } catch (e) {
-    showToast("Erro ao processar contato. Pulando...", "error");
-    setTimeout(processarProximaChamada, 2000);
+    console.error("Erro na fila:", e);
+    showToast(`Erro em ${contato.name}. Pulando...`, "error");
+    setTimeout(processarProximaChamada, 3000);
   }
 }
 
+
+/* app.js — Discagem em Massa */
 /* app.js — Discagem em Massa */
 const btnIniciarFila = document.getElementById("btnIniciarFila");
+
 if (btnIniciarFila) {
-  btnIniciarFila.onclick = async () => {
+  btnIniciarFila.onclick = async (e) => {
+    // 1. TRAVA ABSOLUTA: A primeira coisa que o código faz é parar o navegador
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    // 2. Tira o foco do botão (importante para não dar refresh com o "Enter")
+    btnIniciarFila.blur();
+
     const todosContatos = StorageAPI.readAll();
     if (todosContatos.length === 0) return showToast("Nenhum contato disponível.", "warning");
+
+    // 3. Pega o ramal padrão com segurança
+    const ramalPadraoId = localStorage.getItem("default_line_id");
+
+    // Se não tiver ramal, avisa e para aqui (evita erro 400 no servidor)
+    if (!ramalPadraoId || ramalPadraoId === "undefined") {
+      return showToast("⚠️ Selecione um ramal padrão em 'Minhas Linhas' primeiro!", "error");
+    }
+
     let linhasDisponiveis = [];
     try {
-      const resp = await fetch("http://127.0.0.1:5175/api/goto/lines");
+      // 4. Faz a chamada com a URL correta que o servidor agora espera
+      const resp = await fetch(`http://127.0.0.1:5175/api/goto/lines?lineId=${ramalPadraoId}`);
       const data = await resp.json();
       linhasDisponiveis = data.ok ? data.lines : [];
-    } catch (e) {
-      console.error("Erro ao buscar linhas para o modal", e);
+    } catch (err) {
+      console.error("Erro ao buscar linhas", err);
+      // Se der erro no fetch, o código continua para não dar refresh
     }
+
     const linhaPadraoId = localStorage.getItem("default_line_id");
     let opcoesLinhas = `<option value="">-- Selecione o Sócio --</option>`;
+
     linhasDisponiveis.forEach(ln => {
       if (ln.lineId !== linhaPadraoId) {
-        opcoesLinhas += `<option value="${ln.lineId}">${ln.lineName || 'Sem Nome'} (${ln.lineNumber || 'ID:' + ln.lineId.substring(0, 4)})</option>`;
+        opcoesLinhas += `<option value="${ln.lineId}">${ln.lineName || 'Sócio'} (${ln.lineNumber || 'ID:' + ln.lineId.substring(0, 4)})</option>`;
       }
     });
+
+    // Monta o HTML do Modal
     let listaHtml = `
-    <div style="text-align:left; padding:5px; color: #e0e0e0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
-        <h3 style="margin: 0 0 20px 0; font-size: 1.2rem; color: #fff; border-bottom: 2px solid #6200ee; padding-bottom: 8px;">🚀 Configurar Campanha</h3>
+    <div style="text-align:left; padding:5px; color: #eee; font-family: sans-serif;">
+        <h3 style="margin: 0 0 15px 0; color: #fff; border-bottom: 2px solid #6200ee; padding-bottom: 8px;">🚀 Configurar Campanha</h3>
         
-        <div style="margin-bottom: 20px;">
-            <label style="display: block; font-size: 0.85rem; color: #bbb; margin-bottom: 8px;">Modo de Operação</label>
-            <select id="modoDistribuicao" style="width:100%; padding:12px; background:#2c2c2c; color:#fff; border:1px solid #444; border-radius:8px; outline:none; cursor:pointer;">
-                <option value="individual">👤 Somente eu (Linha Atual)</option>
-                <option value="dividir">🤝 Dividir com Sócio (2 Linhas)</option>
+        <div style="margin-bottom: 15px;">
+            <label style="display: block; font-size: 0.8rem; color: #bbb; margin-bottom: 5px;">Modo de Operação</label>
+            <select id="modoDistribuicao" style="width:100%; padding:10px; background:#2c2c2c; color:#fff; border:1px solid #444; border-radius:6px;">
+                <option value="individual">👤 Somente eu</option>
+                <option value="dividir">🤝 Dividir com Sócio</option>
             </select>
         </div>
 
-        <div id="camposSegundaLinha" style="display:none; margin-bottom:20px; padding:15px; background:#252525; border-radius:10px; border:1px dashed #555;">
-            <label style="display: block; font-size: 0.85rem; color: #bbb; margin-bottom: 8px;">Selecione o Sócio</label>
-            <select id="idLinha2" style="width:100%; padding:10px; background:#1a1a1a; color:#fff; border:1px solid #444; border-radius:6px; outline:none;">
+        <div id="camposSegundaLinha" style="display:none; margin-bottom:15px; padding:10px; background:#252525; border-radius:8px; border:1px dashed #555;">
+            <label style="display: block; font-size: 0.8rem; color: #bbb; margin-bottom: 5px;">Selecione o Sócio</label>
+            <select id="idLinha2" style="width:100%; padding:8px; background:#1a1a1a; color:#fff; border:1px solid #444; border-radius:4px;">
                 ${opcoesLinhas}
             </select>
         </div>
 
-        <label style="display: block; font-size: 0.85rem; color: #bbb; margin-bottom: 8px;">Contatos Selecionados</label>
-        <div style="max-height:220px; overflow-y:auto; border:1px solid #333; border-radius:10px; background:#1a1a1a; padding:5px;">
-`;
+        <div style="max-height:200px; overflow-y:auto; border:1px solid #333; border-radius:8px; background:#1a1a1a; padding:5px;">
+    `;
+
     todosContatos.forEach(c => {
       listaHtml += `
-        <label class="item-fila" style="display:flex; align-items:center; gap:12px; padding:10px; margin-bottom:4px; border-radius:6px; cursor:pointer; transition: background 0.2s;">
-            <input type="checkbox" class="fila-check" data-id="${c.id}" checked style="accent-color: #6200ee; width:18px; height:18px;">
-            <div style="display:flex; flex-direction:column;">
-                <span style="font-weight:500; color:#eee;">${c.name}</span>
-                <span style="font-size:0.75rem; color:#888;">${c.phone}</span>
-            </div>
-        </label>
-    `;
+        <label style="display:flex; align-items:center; gap:10px; padding:8px; border-bottom:1px solid #222; cursor:pointer;">
+            <input type="checkbox" class="fila-check" data-id="${c.id}" checked style="width:16px; height:16px;">
+            <span style="font-size:0.9rem;">${c.name} (${c.phone})</span>
+        </label>`;
     });
+
     listaHtml += `
         </div>
-        <button id="btnComecarMassa" class="btn primary" style="width:100%; margin-top:25px; padding:15px; font-size:1rem; font-weight:bold; letter-spacing:1px; border-radius:10px; box-shadow: 0 4px 15px rgba(98, 0, 238, 0.3);">
+        <button id="btnComecarMassa" type="button" class="btn primary" style="width:100%; margin-top:20px; padding:12px; background:#6200ee; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">
             INICIAR CHAMADAS
         </button>
-    </div>
-`;
+    </div>`;
+
     confirmMessage.innerHTML = listaHtml;
-    $$("button", confirmDialog).forEach(b => { if (b.id !== "btnComecarMassa") b.style.display = 'none'; });
     confirmDialog.showModal();
+
+    // Lógica de mostrar/esconder campo do sócio
     const selectModo = document.getElementById("modoDistribuicao");
     const divLinha2 = document.getElementById("camposSegundaLinha");
     selectModo.onchange = () => { divLinha2.style.display = selectModo.value === "dividir" ? "block" : "none"; };
 
-    document.getElementById("btnComecarMassa").onclick = () => {
+    // --- O GATILHO QUE ESTAVA DANDO ERRO ---
+    document.getElementById("btnComecarMassa").onclick = (ev) => {
+      if (ev) ev.preventDefault(); // 🛑 TRAVA 2: Impede refresh ao clicar em "Iniciar"
+
       const ids = [...document.querySelectorAll(".fila-check:checked")].map(i => i.dataset.id);
       if (ids.length === 0) return showToast("Selecione alguém!", "warning");
-      const contatosSelecionados = todosContatos.filter(c => ids.includes(c.id));
+
       const modo = selectModo.value;
       const linha2Id = document.getElementById("idLinha2").value;
-      if (modo === "dividir" && !linha2Id) {
-        return showToast("Selecione um sócio na lista!", "warning");
-      }
+      if (modo === "dividir" && !linha2Id) return showToast("Selecione um sócio!", "warning");
+
+      // 1. PRIMEIRO: Prepara os dados
+      const contatosSelecionados = todosContatos.filter(c => ids.includes(c.id));
       filaDiscagem = contatosSelecionados.map((contato, index) => {
         const linhaParaEste = (modo === "dividir" && index % 2 !== 0) ? linha2Id : linhaPadraoId;
         return { ...contato, lineIdParaUso: linhaParaEste };
       });
-      confirmDialog.close();
+
+      // 2. SEGUNDO: Ativa a trava para o Pingo não fechar a janela
+      discandoAtualmente = true;
+
+      // 3. TERCEIRO: Muda a interface sem fechar o modal
+      confirmMessage.innerHTML = `<h3 style="color:#fff; text-align:center; padding:30px;">🚀 Iniciando fila...</h3>`;
+
+      // 4. POR ÚLTIMO: Chama a função de discar (UMA SÓ VEZ)
       processarProximaChamada();
     };
   };
@@ -456,6 +520,7 @@ tbody.addEventListener("click", async (ev) => {
 });
 
 confirmDialog.addEventListener("close", () => {
+  if (discandoAtualmente) return;
   const btnConfirmOriginal = confirmDialog.querySelector('button[value="confirm"]');
   if (btnConfirmOriginal) btnConfirmOriginal.style.display = 'inline-block';
 
@@ -556,6 +621,13 @@ document.addEventListener("DOMContentLoaded", () => {
     btnResumo.style.display = "inline-block";
     btnResumo.textContent = `✨ Histórico: ${ultimoNome}`;
     btnResumo.onclick = () => window.buscarHistoricoPorCNPJ(ultimoCnpj, ultimoNome);
+  }
+});
+
+// Adicione isso ao final do app.js
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && discandoAtualmente) {
+    e.preventDefault();
   }
 });
 

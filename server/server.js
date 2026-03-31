@@ -32,10 +32,28 @@ app.use((req, res, next) => {
 
 // E garanta que a rota que vai receber os dados depois existe:
 app.post('/api/goto/webhook', (req, res) => {
-  console.log("🔥 CHEGOU UM EVENTO DA GOTO!");
-  console.log(JSON.stringify(req.body, null, 2));
+  // 1. Pega os dados que vieram da GoTo
+  const dados = req.body;
+
+  // 🛡️ FILTRO DE SEGURANÇA: Se não tiver o que a gente precisa, encerra aqui sem erro
+  if (!dados || (!dados.phoneNumber && !dados.customerNumber)) {
+    console.log("🤫 Webhook recebido, mas sem número de telefone. Ignorando para não bugar a interface.");
+    return res.status(200).send("Ignorado com sucesso");
+  }
+
+  console.log("🔥 CHEGOU UM EVENTO VÁLIDO DA GOTO!");
+
+  // 2. Se você tiver lógica de IA ou Socket.io aqui dentro, 
+  // garanta que ela só rode se não houver erro nos dados.
+  try {
+    // Sua lógica de processar resumo...
+  } catch (err) {
+    console.error("❌ Erro ao processar dados do webhook:", err.message);
+  }
+
   res.status(200).send("Recebido!");
 });
+
 const rawOrigins = process.env.CORS_ORIGIN || "";
 
 app.use((req, res, next) => {
@@ -105,7 +123,7 @@ app.get("/oauth/callback", async (req, res) => {
     const minhalinha = linesData[0]?.lineId || linesData[0]?.id || (linesData.items && linesData.items[0]?.id);
 
     if (minhalinha) {
-      // 🌟 AGORA GUARDAMOS UM OBJETO COM AS DUAS CHAVES
+      //AGORA GUARDAMOS UM OBJETO COM AS DUAS CHAVES
       chaveiroDeTokens[minhalinha] = {
         access_token: accessToken,
         refresh_token: refreshToken
@@ -274,11 +292,16 @@ app.post("/api/goto/whatsapp", async (req, res) => {
 // API: Listar Linhas 
 app.get("/api/goto/lines", async (req, res) => {
   try {
-    // 1. Agora o frontend precisa avisar de qual ramal ele quer ver a lista
-    const { lineId } = req.query;
+    let { lineId } = req.query;
 
+    // Se o frontend não mandou, o servidor tenta pegar qualquer um que exista no cofre
     if (!lineId) {
-      return res.status(400).json({ ok: false, error: "ID do ramal (lineId) não fornecido na url." });
+      const idsDisponiveis = Object.keys(chaveiroDeTokens);
+      if (idsDisponiveis.length > 0) {
+        lineId = idsDisponiveis[0];
+      } else {
+        return res.status(400).json({ ok: false, error: "Nenhum ramal conectado no servidor." });
+      }
     }
 
     // 2. Busca no nosso cofre blindado

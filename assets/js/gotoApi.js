@@ -98,14 +98,28 @@ window.addEventListener("message", (event) => {
       }
     }
   });
+
   async function startCall(contact) {
     try {
-      let savedLineId = localStorage.getItem("default_line_id");
-      if (!savedLineId || savedLineId === "undefined") {
-        alert("⚠️ Atenção: Seu ramal não foi identificado. Por favor, clique em 'Conectar GoTo' primeiro.");
-        return { ok: false, error: "Ramal não identificado" };
+      // 🚀 O NOVO "PINGO": Antes de ligar, atualizamos o status do ramal.
+      // Isso substitui o setInterval de 10s com muito mais eficiência.
+      if (typeof atualizarStatusInterface === "function") {
+        await atualizarStatusInterface();
       }
-      const body = { to: contact.phone, lineId: savedLineId, cnpj: contact.cnpj };
+
+      const lineIdParaUsar = contact.lineId || localStorage.getItem("default_line_id");
+
+      if (!lineIdParaUsar || lineIdParaUsar === "undefined") {
+        showToast("⚠️ Selecione um ramal padrão primeiro.", "error");
+        return { ok: false, error: "Sem ramal" };
+      }
+
+      const body = {
+        to: contact.phone,
+        lineId: lineIdParaUsar,
+        cnpj: contact.cnpj
+      };
+
       const doFetch = (signal) =>
         fetch("http://127.0.0.1:5175/api/goto/fazer-ligacao", {
           method: "POST",
@@ -113,15 +127,15 @@ window.addEventListener("message", (event) => {
           body: JSON.stringify(body),
           signal
         });
+
       const res = await withTimeout(doFetch, DEFAULT_TIMEOUT_MS);
       let data = {};
       try { data = await res.json(); } catch { }
 
       if (res.ok && data.ok) {
-        const callId = data?.data?.initiatorId || data?.data?.id;
-        return { ok: true, callId };
+        return { ok: true, callId: data?.data?.initiatorId || data?.data?.id };
       }
-      return { ok: false, error: mapErrorMessage(data, res), details: data };
+      return { ok: false, error: mapErrorMessage(data, res) };
     } catch (e) {
       return { ok: false, error: String(e.message || e) };
     }
@@ -163,29 +177,47 @@ window.addEventListener("message", (event) => {
   });
 
   async function atualizarStatusInterface() {
+    // 🛡️ TRAVA DE SEGURANÇA: Se estiver em discagem em massa, o "pingo" é cancelado
+    // Isso impede que o modal de ligação suma da tela.
+    if (discandoAtualmente) {
+      return;
+    }
+    if (typeof discandoAtualmente !== 'undefined' && discandoAtualmente) {
+      console.log("⏳ Fila ativa: Pingo de status suspenso para evitar conflito visual.");
+      return;
+    }
+
     const led = document.getElementById("status-led");
     const texto = document.getElementById("status-texto");
     const lineId = localStorage.getItem("default_line_id");
+
     const setOffline = () => {
       if (led && texto) {
         led.style.background = "#ff4d4d";
         led.style.boxShadow = "0 0 5px #ff4d4d";
+
         texto.innerText = "GoTo Offline (Servidor ou Ramal Inativo)";
       }
     };
+
     const setOnline = (id) => {
       if (led && texto) {
         led.style.background = "#4CAF50";
         led.style.boxShadow = "0 0 10px #4CAF50";
-        texto.innerHTML = `Ramal Ativo: <strong style="color:#4CAF50">${id.split('-')[0]}</strong>`;
+        // Formata o ID para exibir apenas a parte inicial antes do hífen
+        const displayId = id.includes('-') ? id.split('-')[0] : id;
+        texto.innerHTML = `Ramal Ativo: <strong style="color:#4CAF50">${displayId}</strong>`;
       }
     };
+
     if (!lineId || lineId === "undefined") {
       return setOffline();
     }
+
     try {
       const response = await fetch(`http://127.0.0.1:5175/oauth/status?lineId=${lineId}`);
       const status = await response.json();
+
       if (status.ok && status.hasAccessToken) {
         setOnline(lineId);
       } else {
@@ -196,8 +228,10 @@ window.addEventListener("message", (event) => {
       setOffline();
     }
   }
+
+  // Inicializa o status assim que a página carrega
   document.addEventListener("DOMContentLoaded", atualizarStatusInterface);
-  setInterval(atualizarStatusInterface, 10000);
+
 
   window.openWhatsApp = function (phone) {
     const cleanNumber = phone.replace(/\D/g, '');

@@ -12,6 +12,8 @@
   --focus: #7c3aed;
 }
 
+
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0b0f17;
